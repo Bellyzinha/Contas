@@ -1,3 +1,5 @@
+let fDiv='t';
+function setF(k){fDiv=k;render()}
 function resumo(){
   const D=items.filter(i=>i.type==='debt'),G=items.filter(i=>i.type==='goal');
   const tot=D.reduce((s,i)=>s+i.total,0),pg=D.reduce((s,i)=>s+i.paid,0),falta=tot-pg;
@@ -18,7 +20,7 @@ function resumo(){
   ${prox?`<div class="card"><b>Próximos vencimentos</b><div style="margin-top:8px">${prox}</div></div>`:''}`;
 }
 function lista(t){
-  const L=items.filter(i=>i.type===t);
+  const L=items.filter(i=>i.type===t&&(t!=='debt'||fDiv==='t'||i.who===fDiv));
   const isD=t==='debt';
   const cards=L.map(i=>{
     const p=i.total?Math.min(100,i.paid/i.total*100):0,left=Math.max(0,i.total-i.paid);
@@ -40,9 +42,11 @@ function lista(t){
     ${extra}${i.note?`<div class="mut">${esc(i.note)}</div>`:''}${h?`<div class="hist">${h}</div>`:''}
     <div class="row" style="margin-top:10px"><button class="s" onclick="pay('${i.id}')">${isD?'+ Pagamento':'+ Depósito'}</button>
     <span><button class="x" onclick="edit('${i.id}')">Editar</button><button class="x" onclick="del('${i.id}')">🗑</button></span></div></div>`}).join('');
-  return (isD?avisosHtml():'')+`<button style="width:100%;margin-bottom:12px" onclick="newItem('${t}')">+ ${isD?'Nova dívida / conta':'Nova meta'}</button>${cards||`<div class="empty">Nada por aqui ainda.</div>`}`;
+  const chips=isD?`<div style="display:flex;gap:8px;margin-bottom:12px;overflow-x:auto">${[['t','Todas'],['a',names.a],['b',names.b],['j','Juntos']].map(([k,n])=>`<button class="s ${fDiv===k?'':'g'}" style="white-space:nowrap" onclick="setF('${k}')">${esc(n)}</button>`).join('')}</div>`:'';
+  const tot=isD&&L.length?`<div class="mut" style="margin-bottom:10px">${L.length} dívida(s) · falta ${R(L.reduce((s,i)=>s+Math.max(0,i.total-i.paid),0))}</div>`:'';
+  return (isD?avisosHtml(fDiv):'')+`<button style="width:100%;margin-bottom:12px" onclick="newItem('${t}')">+ ${isD?'Nova dívida / conta':'Nova meta'}</button>${chips}${tot}${cards||`<div class="empty">Nada por aqui ainda.</div>`}`;
 }
-function newItem(t){form={type:t,name:'',total:'',paid:0,who:'j',cat:'Outros',due:'',parc:1,fecha:'',monthly:'',note:'',isNew:true};render()}
+function newItem(t){form={type:t,name:'',total:'',paid:0,who:(t==='debt'&&fDiv!=='t'?fDiv:'j'),cat:'Outros',due:'',parc:1,fecha:'',monthly:'',note:'',isNew:true};render()}
 function edit(id){form={...items.find(i=>i.id===id)};render()}
 function formHtml(f){
   const isD=f.type==='debt';
