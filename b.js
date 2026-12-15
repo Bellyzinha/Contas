@@ -4,8 +4,8 @@ function resumo(){
   const alvo=G.reduce((s,i)=>s+i.total,0),jun=G.reduce((s,i)=>s+i.paid,0);
   const mens=G.reduce((s,i)=>s+(i.monthly||0),0);
   let por=['a','b','j'].map(k=>{const f=D.filter(i=>i.who===k).reduce((s,i)=>s+i.total-i.paid,0);return `<div class="row"><span>${who(k)}</span><b>${R(f)}</b></div>`}).join('');
-  const prox=D.filter(i=>i.paid<i.total&&i.due).sort((a,b)=>a.due.localeCompare(b.due)).slice(0,3)
-    .map(i=>`<div class="row"><span>${esc(i.name)}</span><span class="mut">${new Date(i.due+'T12:00').toLocaleDateString('pt-BR')}</span></div>`).join('');
+  const prox=D.filter(i=>!quit(i)&&proxV(i)).sort((a,b)=>proxV(a).localeCompare(proxV(b))).slice(0,3)
+    .map(i=>`<div class="row"><span>${esc(i.name)}${nParc(i)>1?' · '+parcelas(i)[0].n+'/'+nParc(i):''}</span><span class="mut">${br(proxV(i))}</span></div>`).join('');
   return avisosHtml()+evAvisosHtml()+`<div class="card"><div class="mut">Ainda devemos</div><div class="big" style="color:var(--ac)">${R(falta)}</div>
   <div class="bar d"><i style="width:${tot?pg/tot*100:0}%"></i></div><div class="mut">Já pagamos ${R(pg)} de ${R(tot)}</div></div>
   <div class="card"><div class="mut">Juntado nas metas</div><div class="big" style="color:var(--ok)">${R(jun)}</div>
@@ -24,7 +24,15 @@ function lista(t){
     const p=i.total?Math.min(100,i.paid/i.total*100):0,left=Math.max(0,i.total-i.paid);
     let extra='';
     if(!isD&&i.monthly>0&&left>0)extra=`<div class="pill">Faltam ${Math.ceil(left/i.monthly)} meses (${R(i.monthly)}/mês)</div>`;
-    if(isD&&i.due&&left>0)extra=`<div class="mut">Vence em ${new Date(i.due+'T12:00').toLocaleDateString('pt-BR')}</div>`;
+    if(isD&&!quit(i)){
+      const n=nParc(i),P=parcelas(i);
+      if(n>1)extra+=`<div class="pill">${feitas(i)} de ${n} parcelas pagas · ${R(valParc(i))}/mês</div>`;
+      if(P.length){
+        extra+=`<div class="mut">Próx. vencimento: ${br(P[0].date)}${n>1?' (parcela '+P[0].n+'/'+n+')':''}</div>`;
+        if(n>1&&P.length>1)extra+=`<div class="mut">Última parcela: ${br(P[P.length-1].date)}</div>`;
+      }
+      if(i.fecha)extra+=`<div class="mut">Fatura fecha dia ${i.fecha}</div>`;
+    }
     const h=(i.log||[]).slice(-3).reverse().map(l=>`${new Date(l.d).toLocaleDateString('pt-BR')} · ${R(l.v)} · ${who(l.w)}`).join('<br>');
     return `<div class="card"><div class="row"><b>${esc(i.name)}</b><span class="tag">${esc(i.cat||'Outros')} · ${who(i.who)}</span></div>
     <div class="bar ${isD?'d':''}"><i style="width:${p}%"></i></div>
@@ -34,7 +42,7 @@ function lista(t){
     <span><button class="x" onclick="edit('${i.id}')">Editar</button><button class="x" onclick="del('${i.id}')">🗑</button></span></div></div>`}).join('');
   return (isD?avisosHtml():'')+`<button style="width:100%;margin-bottom:12px" onclick="newItem('${t}')">+ ${isD?'Nova dívida / conta':'Nova meta'}</button>${cards||`<div class="empty">Nada por aqui ainda.</div>`}`;
 }
-function newItem(t){form={type:t,name:'',total:'',paid:0,who:'j',cat:'Outros',due:'',monthly:'',note:'',isNew:true};render()}
+function newItem(t){form={type:t,name:'',total:'',paid:0,who:'j',cat:'Outros',due:'',parc:1,fecha:'',monthly:'',note:'',isNew:true};render()}
 function edit(id){form={...items.find(i=>i.id===id)};render()}
 function formHtml(f){
   const isD=f.type==='debt';
@@ -64,7 +72,10 @@ function formHtml(f){
   <div class="g2"><div><label>${isD?'Valor total':'Valor da meta'}</label><input id="f_t" type="number" step="0.01" inputmode="decimal" value="${f.total}"></div>
   <div><label>${isD?'Já pago':'Já juntado'}</label><input id="f_p" type="number" step="0.01" inputmode="decimal" value="${f.paid}"></div></div>
   <label>De quem é</label><select id="f_w"><option value="a" ${f.who==='a'?'selected':''}>${esc(names.a)}</option><option value="b" ${f.who==='b'?'selected':''}>${esc(names.b)}</option><option value="j" ${f.who==='j'?'selected':''}>Juntos</option></select>
-  ${isD?`<label>Vencimento</label><input id="f_d" type="date" value="${f.due}">`:`<label>Quanto planejam juntar por mês</label><input id="f_m" type="number" step="0.01" inputmode="decimal" value="${f.monthly}">`}
+  ${isD?`<div class="g2"><div><label>Nº de parcelas</label><input id="f_np" type="number" min="1" step="1" inputmode="numeric" value="${f.parc||1}"></div>
+  <div><label>Fatura fecha no dia (opcional)</label><input id="f_fc" type="number" min="1" max="31" step="1" inputmode="numeric" placeholder="Ex: 5" value="${f.fecha||''}"></div></div>
+  <label>Vencimento da 1ª parcela</label><input id="f_d" type="date" value="${f.due}">
+  <div class="mut" style="margin-top:6px">Cartão: use a data em que a fatura vence. As demais parcelas caem no mesmo dia dos meses seguintes. Se já pagou parte, coloque em "Já pago" que o app calcula quantas faltam.</div>`:`<label>Quanto planejam juntar por mês</label><input id="f_m" type="number" step="0.01" inputmode="decimal" value="${f.monthly}">`}
   <label>Observação</label><input id="f_o" value="${esc(f.note)}">
   <div class="g2"><button class="g" onclick="form=null;render()">Cancelar</button><button onclick="submitForm()">Salvar</button></div></div>`;
 }
@@ -77,8 +88,11 @@ async function submitForm(){
     const nt={id:f.id||'n'+Date.now().toString(36),type:'note',name:nm,text:tx,who:$('#f_w').value,ts:f.ts||Date.now()};
     form=null;await save(nt);render();return}
   const n=$('#f_n').value.trim();if(!n)return;
+  const isD=f.type==='debt';
+  const fc=isD?Math.min(31,Math.max(0,parseInt($('#f_fc').value)||0)):0;
   const it={id:f.id||'i'+Date.now().toString(36),type:f.type,name:n,total:+$('#f_t').value||0,paid:+$('#f_p').value||0,who:$('#f_w').value,cat:$('#f_c').value,
-    due:f.type==='debt'?$('#f_d').value:'',monthly:f.type==='goal'?(+$('#f_m').value||0):0,note:$('#f_o').value.trim(),log:f.log||[]};
+    due:isD?$('#f_d').value:'',parc:isD?Math.max(1,parseInt($('#f_np').value)||1):1,fecha:fc||'',
+    monthly:f.type==='goal'?(+$('#f_m').value||0):0,note:$('#f_o').value.trim(),log:f.log||[]};
   form=null;await save(it);render();
 }
 function pay(id){const it=items.find(i=>i.id===id);form={type:'pay',id,name:it.name};render()}
@@ -129,4 +143,4 @@ function start(){
   let code='';try{code=localStorage.getItem('casal-code')||''}catch(e){}
   if(!code){needCode=true;$('#st').textContent='digite o código do casal';render();return}
   connect(code);
-      }
+}
