@@ -36,7 +36,7 @@ function parcelas(i){
 function proxV(i){const p=parcelas(i)[0];return p?p.date:''}
 function dias(i){return Math.round((new Date(proxV(i)+'T12:00')-new Date(new Date().toDateString()+' 12:00'))/864e5)}
 function avisos(){return items.filter(i=>i.type==='debt'&&proxV(i)).map(i=>({i,d:dias(i),p:parcelas(i)[0]})).filter(x=>x.d<=7).sort((a,b)=>a.d-b.d)}
-function avisosHtml(){return avisos().map(({i,d,p})=>{
+function avisosHtml(w){return avisos().filter(x=>!w||w==='t'||x.i.who===w).map(({i,d,p})=>{
   const det=nParc(i)>1?`parcela ${p.n}/${nParc(i)} · ${R(p.v)}`:`falta ${R(i.total-i.paid)}`;
   return `<div class="alert ${d<0?'r':''}">${d<0?'⚠️ Atrasada há '+(-d)+' dia(s)':d===0?'⏰ Vence hoje':'🔔 Vence em '+d+' dia(s)'}: <b>${esc(i.name)}</b> · ${det}</div>`}).join('')}
 
